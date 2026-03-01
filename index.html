@@ -28,5 +28,371 @@ Please change the parent <Route path="${H}"> to <Route path="${H==="/"?"*":`${H}
   </head>
   <body>
     <div id="root"></div>
+
+    <style>
+      .admin-access-btn {
+        position: fixed;
+        right: 18px;
+        bottom: 18px;
+        z-index: 2000;
+        border: none;
+        border-radius: 999px;
+        padding: 12px 18px;
+        font-weight: 600;
+        cursor: pointer;
+        color: #fff;
+        background: linear-gradient(135deg, #ec4899, #9333ea);
+        box-shadow: 0 10px 24px rgba(147, 51, 234, 0.35);
+      }
+
+      .admin-toolbar {
+        position: fixed;
+        left: 18px;
+        bottom: 18px;
+        z-index: 2000;
+        display: none;
+        flex-wrap: wrap;
+        gap: 8px;
+        width: min(95vw, 560px);
+        padding: 12px;
+        border-radius: 14px;
+        background: rgba(17, 24, 39, 0.92);
+        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+      }
+
+      .admin-toolbar.show {
+        display: flex;
+      }
+
+      .admin-toolbar button {
+        border: none;
+        border-radius: 999px;
+        padding: 8px 12px;
+        cursor: pointer;
+        font-size: 13px;
+        font-weight: 600;
+      }
+
+      .admin-toolbar .action-primary {
+        color: #fff;
+        background: linear-gradient(135deg, #ec4899, #9333ea);
+      }
+
+      .admin-toolbar .action-light {
+        color: #111827;
+        background: #f3f4f6;
+      }
+
+      .admin-toolbar-note {
+        color: #f9a8d4;
+        width: 100%;
+        font-size: 12px;
+      }
+
+      .admin-modal-overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.45);
+        z-index: 2100;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+      }
+
+      .admin-modal-overlay.open {
+        display: flex;
+      }
+
+      .admin-modal {
+        width: min(100%, 420px);
+        border-radius: 18px;
+        padding: 22px;
+        background: #fff;
+        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+        font-family: Inter, sans-serif;
+      }
+
+      .admin-modal h3 {
+        margin: 0 0 8px;
+        font-size: 22px;
+        font-family: 'Playfair Display', serif;
+      }
+
+      .admin-modal p {
+        margin: 0 0 14px;
+        color: #4b5563;
+        font-size: 14px;
+      }
+
+      .admin-modal input {
+        width: 100%;
+        border: 1px solid #d1d5db;
+        border-radius: 10px;
+        padding: 10px 12px;
+        font-size: 15px;
+        margin-bottom: 10px;
+      }
+
+      .admin-modal .actions {
+        display: flex;
+        gap: 10px;
+        justify-content: flex-end;
+      }
+
+      .admin-modal .action-btn {
+        border: none;
+        border-radius: 10px;
+        padding: 10px 14px;
+        cursor: pointer;
+        font-weight: 600;
+      }
+
+      .admin-modal .cancel-btn {
+        background: #f3f4f6;
+        color: #374151;
+      }
+
+      .admin-modal .confirm-btn {
+        background: linear-gradient(135deg, #ec4899, #9333ea);
+        color: #fff;
+      }
+
+      .admin-editing *:not([data-admin-ui='true']) {
+        cursor: text;
+      }
+
+      .admin-selected {
+        outline: 2px dashed rgba(59, 130, 246, 0.9) !important;
+        outline-offset: 2px;
+      }
+
+      .admin-toast {
+        position: fixed;
+        left: 50%;
+        top: 18px;
+        transform: translateX(-50%);
+        z-index: 2200;
+        padding: 8px 14px;
+        border-radius: 999px;
+        background: rgba(17, 24, 39, 0.92);
+        color: #fff;
+        font-family: Inter, sans-serif;
+        font-size: 13px;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.2s ease;
+      }
+
+      .admin-toast.show {
+        opacity: 1;
+      }
+    </style>
+
+    <button id="adminAccessBtn" class="admin-access-btn" type="button" data-admin-ui="true">🔐 Войти как админ</button>
+
+    <div id="adminToolbar" class="admin-toolbar" data-admin-ui="true">
+      <button id="changeImageBtn" class="action-primary" type="button" data-admin-ui="true">🖼️ Сменить фото/картинку</button>
+      <button id="editHtmlBtn" class="action-light" type="button" data-admin-ui="true">🧩 Редактировать HTML блока</button>
+      <button id="changeBgBtn" class="action-light" type="button" data-admin-ui="true">🎨 Фон (URL)</button>
+      <button id="removeSelectedBtn" class="action-light" type="button" data-admin-ui="true">🗑️ Удалить выбранный блок</button>
+      <div class="admin-toolbar-note" data-admin-ui="true">Режим «редактировать всё»: меняйте любой текст напрямую, кликните на элемент для выбора, затем используйте кнопки панели.</div>
+    </div>
+
+    <div id="adminModalOverlay" class="admin-modal-overlay" aria-hidden="true" data-admin-ui="true">
+      <div class="admin-modal" role="dialog" aria-modal="true" aria-labelledby="adminModalTitle" data-admin-ui="true">
+        <h3 id="adminModalTitle" data-admin-ui="true">Вход администратора</h3>
+        <p data-admin-ui="true">Введите пароль, чтобы включить полное редактирование страницы.</p>
+        <input id="adminPasswordInput" type="password" placeholder="Пароль администратора" autocomplete="current-password" data-admin-ui="true" />
+        <div class="actions" data-admin-ui="true">
+          <button id="adminCancelBtn" class="action-btn cancel-btn" type="button" data-admin-ui="true">Отмена</button>
+          <button id="adminConfirmBtn" class="action-btn confirm-btn" type="button" data-admin-ui="true">Войти</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="adminToast" class="admin-toast" aria-live="polite" data-admin-ui="true"></div>
+
+    <script>
+      (function () {
+        const ADMIN_PASSWORD = 'bagira-admin';
+        const adminBtn = document.getElementById('adminAccessBtn');
+        const toolbar = document.getElementById('adminToolbar');
+        const modalOverlay = document.getElementById('adminModalOverlay');
+        const passwordInput = document.getElementById('adminPasswordInput');
+        const cancelBtn = document.getElementById('adminCancelBtn');
+        const confirmBtn = document.getElementById('adminConfirmBtn');
+        const changeImageBtn = document.getElementById('changeImageBtn');
+        const editHtmlBtn = document.getElementById('editHtmlBtn');
+        const changeBgBtn = document.getElementById('changeBgBtn');
+        const removeSelectedBtn = document.getElementById('removeSelectedBtn');
+        const toast = document.getElementById('adminToast');
+        let adminModeEnabled = false;
+        let selectedElement = null;
+
+        const showToast = (message) => {
+          if (!toast) return;
+          toast.textContent = message;
+          toast.classList.add('show');
+          setTimeout(() => toast.classList.remove('show'), 2400);
+        };
+
+        const isAdminUiElement = (element) => element && element.closest('[data-admin-ui="true"]');
+
+        const clearSelectedElement = () => {
+          if (selectedElement) {
+            selectedElement.classList.remove('admin-selected');
+          }
+          selectedElement = null;
+        };
+
+        const selectElement = (element) => {
+          clearSelectedElement();
+          selectedElement = element;
+          selectedElement.classList.add('admin-selected');
+        };
+
+        const askAndChangeImage = () => {
+          if (!selectedElement) {
+            showToast('Сначала выберите элемент или картинку.');
+            return;
+          }
+
+          if (selectedElement.tagName === 'IMG') {
+            const newSrc = window.prompt('Введите URL новой картинки', selectedElement.currentSrc || selectedElement.src || '');
+            if (!newSrc) return;
+            selectedElement.src = newSrc;
+            showToast('Картинка обновлена.');
+            return;
+          }
+
+          const backgroundUrl = window.prompt('Введите URL картинки для фона выбранного блока', '');
+          if (!backgroundUrl) return;
+          selectedElement.style.backgroundImage = `url("${backgroundUrl}")`;
+          selectedElement.style.backgroundSize = 'cover';
+          selectedElement.style.backgroundPosition = 'center';
+          showToast('Фон блока обновлён.');
+        };
+
+        const askAndEditHtml = () => {
+          if (!selectedElement) {
+            showToast('Сначала выберите блок, который хотите изменить.');
+            return;
+          }
+          const currentHtml = selectedElement.innerHTML;
+          const newHtml = window.prompt('Редактирование HTML выбранного блока', currentHtml);
+          if (newHtml === null) return;
+          selectedElement.innerHTML = newHtml;
+          showToast('HTML блока обновлён.');
+        };
+
+        const askAndChangeBackground = () => {
+          if (!selectedElement) {
+            showToast('Сначала выберите блок.');
+            return;
+          }
+          const bgUrl = window.prompt('URL фоновой картинки (оставьте пустым для удаления фона)', '');
+          if (bgUrl === null) return;
+          if (bgUrl.trim() === '') {
+            selectedElement.style.backgroundImage = '';
+            showToast('Фоновая картинка удалена.');
+            return;
+          }
+          selectedElement.style.backgroundImage = `url("${bgUrl}")`;
+          selectedElement.style.backgroundSize = 'cover';
+          selectedElement.style.backgroundPosition = 'center';
+          showToast('Фоновая картинка обновлена.');
+        };
+
+        const removeSelectedElement = () => {
+          if (!selectedElement) {
+            showToast('Сначала выберите элемент для удаления.');
+            return;
+          }
+          if (!window.confirm('Удалить выбранный элемент?')) return;
+          const elementToRemove = selectedElement;
+          clearSelectedElement();
+          elementToRemove.remove();
+          showToast('Элемент удалён.');
+        };
+
+        const setAdminMode = (enabled) => {
+          adminModeEnabled = enabled;
+          document.body.classList.toggle('admin-editing', enabled);
+          document.designMode = enabled ? 'on' : 'off';
+          toolbar.classList.toggle('show', enabled);
+          adminBtn.textContent = enabled ? '🔓 Выйти из режима админа' : '🔐 Войти как админ';
+
+          if (!enabled) {
+            clearSelectedElement();
+            showToast('Режим администратора выключен.');
+            return;
+          }
+
+          showToast('Админ-режим включён: можно редактировать любой текст, блоки, фото и фоны.');
+        };
+
+        const openModal = () => {
+          modalOverlay.classList.add('open');
+          modalOverlay.setAttribute('aria-hidden', 'false');
+          passwordInput.value = '';
+          setTimeout(() => passwordInput.focus(), 10);
+        };
+
+        const closeModal = () => {
+          modalOverlay.classList.remove('open');
+          modalOverlay.setAttribute('aria-hidden', 'true');
+        };
+
+        adminBtn.addEventListener('click', () => {
+          if (adminModeEnabled) {
+            setAdminMode(false);
+            return;
+          }
+          openModal();
+        });
+
+        cancelBtn.addEventListener('click', closeModal);
+
+        confirmBtn.addEventListener('click', () => {
+          if (passwordInput.value === ADMIN_PASSWORD) {
+            closeModal();
+            setAdminMode(true);
+          } else {
+            showToast('Неверный пароль администратора.');
+            passwordInput.select();
+          }
+        });
+
+        passwordInput.addEventListener('keydown', (event) => {
+          if (event.key === 'Enter') confirmBtn.click();
+          if (event.key === 'Escape') closeModal();
+        });
+
+        modalOverlay.addEventListener('click', (event) => {
+          if (event.target === modalOverlay) closeModal();
+        });
+
+        document.addEventListener('click', (event) => {
+          if (!adminModeEnabled) return;
+          const target = event.target;
+          if (!(target instanceof HTMLElement)) return;
+          if (isAdminUiElement(target)) return;
+          event.preventDefault();
+          event.stopPropagation();
+          selectElement(target);
+
+          if (target.tagName === 'IMG') {
+            askAndChangeImage();
+          }
+        }, true);
+
+        changeImageBtn.addEventListener('click', askAndChangeImage);
+        editHtmlBtn.addEventListener('click', askAndEditHtml);
+        changeBgBtn.addEventListener('click', askAndChangeBackground);
+        removeSelectedBtn.addEventListener('click', removeSelectedElement);
+      })();
+    </script>
+
   </body>
 </html>
