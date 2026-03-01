@@ -28,5 +28,192 @@ Please change the parent <Route path="${H}"> to <Route path="${H==="/"?"*":`${H}
   </head>
   <body>
     <div id="root"></div>
+  
+    <script>
+      (() => {
+        const STORAGE_KEY = 'bagira_admin_mode';
+        const CONTENT_KEY = 'bagira_admin_content';
+        const IMAGES_KEY = 'bagira_admin_images';
+
+        const getAdminState = () => localStorage.getItem(STORAGE_KEY) === '1' || new URLSearchParams(location.search).get('admin') === '1';
+        const setAdminState = (value) => {
+          localStorage.setItem(STORAGE_KEY, value ? '1' : '0');
+        };
+
+        const sanitizePath = (path) => path.replace(/[\"']/g, '_');
+
+        const applyImageOverrides = () => {
+          const raw = localStorage.getItem(IMAGES_KEY);
+          if (!raw) return;
+          let imagesMap;
+          try {
+            imagesMap = JSON.parse(raw);
+          } catch {
+            return;
+          }
+
+          document.querySelectorAll('img').forEach((img) => {
+            const key = img.dataset.adminKey;
+            if (key && imagesMap[key]) {
+              img.src = imagesMap[key];
+            }
+          });
+        };
+
+        const persistContent = () => {
+          const data = {};
+          document.querySelectorAll('[data-admin-editable="1"]').forEach((node, index) => {
+            const key = node.dataset.adminEditableKey || `auto_${index}`;
+            data[key] = node.innerHTML;
+          });
+          localStorage.setItem(CONTENT_KEY, JSON.stringify(data));
+        };
+
+        const restoreContent = () => {
+          const raw = localStorage.getItem(CONTENT_KEY);
+          if (!raw) return;
+          let data;
+          try {
+            data = JSON.parse(raw);
+          } catch {
+            return;
+          }
+
+          document.querySelectorAll('[data-admin-editable="1"]').forEach((node, index) => {
+            const key = node.dataset.adminEditableKey || `auto_${index}`;
+            if (data[key] !== undefined) {
+              node.innerHTML = data[key];
+            }
+          });
+        };
+
+        const enableUniversalEditing = () => {
+          const editableSelectors = [
+            'h1, h2, h3, h4, h5, h6, p, span, a, li, button, strong, em, small, label, blockquote, td, th, figcaption, div'
+          ];
+
+          document.querySelectorAll(editableSelectors.join(',')).forEach((node, index) => {
+            if (node.children.length === 0 && node.textContent.trim().length > 0) {
+              node.setAttribute('contenteditable', 'true');
+              node.setAttribute('data-admin-editable', '1');
+              if (!node.dataset.adminEditableKey) {
+                const textKey = `${node.tagName.toLowerCase()}_${index}_${sanitizePath(node.textContent.trim().slice(0, 24))}`;
+                node.dataset.adminEditableKey = textKey;
+              }
+              node.style.outline = '1px dashed rgba(236,72,153,0.45)';
+              node.style.outlineOffset = '2px';
+            }
+          });
+
+          document.querySelectorAll('img').forEach((img, index) => {
+            const sourceKey = img.getAttribute('src') || `image_${index}`;
+            const key = `img_${index}_${sanitizePath(sourceKey.slice(-40))}`;
+            img.dataset.adminKey = key;
+            img.style.outline = '2px dashed rgba(124,58,237,0.6)';
+            img.style.cursor = 'pointer';
+            img.title = 'Админ режим: кликните, чтобы заменить изображение';
+            img.addEventListener('click', (event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              const nextSrc = prompt('Новая ссылка на изображение (URL или data:image/...):', img.src || '');
+              if (!nextSrc) return;
+              img.src = nextSrc;
+              const raw = localStorage.getItem(IMAGES_KEY);
+              let imagesMap = {};
+              try {
+                imagesMap = raw ? JSON.parse(raw) : {};
+              } catch {
+                imagesMap = {};
+              }
+              imagesMap[key] = nextSrc;
+              localStorage.setItem(IMAGES_KEY, JSON.stringify(imagesMap));
+            });
+          });
+
+          document.addEventListener('input', (event) => {
+            if (event.target && event.target.closest('[data-admin-editable="1"]')) {
+              persistContent();
+            }
+          });
+
+          restoreContent();
+          applyImageOverrides();
+        };
+
+        const addPanel = () => {
+          const panel = document.createElement('div');
+          panel.style.position = 'fixed';
+          panel.style.right = '16px';
+          panel.style.bottom = '16px';
+          panel.style.zIndex = '99999';
+          panel.style.display = 'flex';
+          panel.style.flexDirection = 'column';
+          panel.style.gap = '8px';
+
+          const makeButton = (text, onClick) => {
+            const btn = document.createElement('button');
+            btn.textContent = text;
+            btn.style.border = 'none';
+            btn.style.borderRadius = '999px';
+            btn.style.padding = '10px 14px';
+            btn.style.fontSize = '13px';
+            btn.style.fontWeight = '600';
+            btn.style.cursor = 'pointer';
+            btn.style.background = 'linear-gradient(135deg,#ec4899,#a855f7)';
+            btn.style.color = '#fff';
+            btn.style.boxShadow = '0 8px 20px rgba(168,85,247,.35)';
+            btn.addEventListener('click', onClick);
+            return btn;
+          };
+
+          panel.appendChild(makeButton('💾 Сохранить правки', () => persistContent()));
+          panel.appendChild(makeButton('📤 Экспорт JSON', () => {
+            const payload = {
+              content: JSON.parse(localStorage.getItem(CONTENT_KEY) || '{}'),
+              images: JSON.parse(localStorage.getItem(IMAGES_KEY) || '{}')
+            };
+            navigator.clipboard.writeText(JSON.stringify(payload, null, 2));
+            alert('JSON с правками скопирован в буфер обмена.');
+          }));
+          panel.appendChild(makeButton('♻️ Сбросить правки', () => {
+            localStorage.removeItem(CONTENT_KEY);
+            localStorage.removeItem(IMAGES_KEY);
+            location.reload();
+          }));
+          panel.appendChild(makeButton('🚪 Выйти из админ-режима', () => {
+            setAdminState(false);
+            location.reload();
+          }));
+
+          document.body.appendChild(panel);
+        };
+
+        const startAdminMode = () => {
+          setAdminState(true);
+          const tryStart = () => {
+            if (!document.getElementById('root') || document.getElementById('root').children.length === 0) {
+              requestAnimationFrame(tryStart);
+              return;
+            }
+            enableUniversalEditing();
+            addPanel();
+          };
+          tryStart();
+        };
+
+        if (getAdminState()) {
+          window.addEventListener('load', () => startAdminMode());
+        }
+
+        window.addEventListener('keydown', (event) => {
+          if (event.ctrlKey && event.shiftKey && event.code === 'KeyA') {
+            event.preventDefault();
+            setAdminState(true);
+            location.reload();
+          }
+        });
+      })();
+    </script>
+
   </body>
 </html>
